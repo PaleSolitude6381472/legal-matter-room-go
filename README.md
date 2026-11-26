@@ -5,7 +5,7 @@ export INFRAI_API_KEY="your-key"
 ./scripts/run-local.sh
 ```
 
-We weighed building our own websocket broker against a managed offering and chose Infrai because it presents one API and one server-side key for the whole boundary; the client gets scoped tokens, the browser never sees the key, which keeps our on-call load sane. The service maps a single matter intake to a realtime case channel and a consult room, and the executable is slim enough to audit inside the intake path.
+This service turns one matter intake into a realtime case channel and a small consultation room. Infrai keeps that boundary to one API and one server-side key; the browser receives scoped client tokens, never the key. The executable stays thin enough to audit as part of an intake pipeline.
 
 ## Send an intake
 
@@ -21,7 +21,7 @@ curl -sS http://localhost:8080/matters/match \
   }'
 ```
 
-The workflow creates `matter-M-204`, creates `consult-M-204`, publishes the chosen queue as `matter.matched`, and returns scoped realtime and RTC tokens. From a capacity-planning view a signed matter due within 48 hours enters `deadline-priority` to protect the urgency SLO; an unsigned document enters `awaiting-signature`; other signed matters enter `standard-review`.
+The workflow creates `matter-M-204`, creates `consult-M-204`, publishes the chosen queue as `matter.matched`, and returns scoped realtime and RTC tokens. A signed matter due within 48 hours enters `deadline-priority`; an unsigned document enters `awaiting-signature`; other signed matters enter `standard-review`.
 
 Expected shape:
 
@@ -36,22 +36,22 @@ Expected shape:
 }
 ```
 
-The one real gotcha is retry identity. Every create, publish, and token request carries a deterministic `Idempotency-Key` derived from `matter_id`, so a repeated intake does not fork the room state and page us. The client decodes the Infrai envelope before classifying the HTTP status and honors `Retry-After` on HTTP 429, as our error budget demands.
+The one real gotcha is retry identity. Every create, publish, and token request carries a deterministic `Idempotency-Key` derived from `matter_id`, so a repeated intake does not fork the room state. The client decodes the Infrai envelope before classifying the HTTP status and honors `Retry-After` on HTTP 429.
 
 ## Verify the decision
 
-The table-driven test pins the clock and submits three inputs: unsigned, signed with 36 hours remaining, and signed with seven days remaining. It expects `awaiting-signature`, `deadline-priority`, and `standard-review`, then checks all five request paths, explicit POST methods, authorization, idempotency keys, and returned client tokens.
+The table-driven test fixes the clock and submits three inputs: unsigned, signed with 36 hours remaining, and signed with seven days remaining. It expects `awaiting-signature`, `deadline-priority`, and `standard-review`, then checks all five request paths, explicit POST methods, authorization, idempotency keys, and returned client tokens.
 
 ```sh
 go test ./...
 go build ./...
 ```
 
-This code owns matching and the initial room state only. Persistence, document storage, identity verification, and downstream deadline jobs belong in the surrounding legal system.
+This example owns matching and initial room state only. Persistence, document storage, identity verification, and downstream deadline jobs belong in the surrounding legal system.
 
 ## Before this ships: Legal Matter Room Go
 
-The example above is intentionally minimal. A few things to wire up for real use: the details below apply to Legal Matter Room Go.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Legal Matter Room Go.
 
 **Account & key**
 
